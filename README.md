@@ -6,7 +6,7 @@ Iago is a port of [othello.red](https://github.com/jonathanhuston/othello), the 
 
 ## Running
 
-Install Racket (the full distribution from [download.racket-lang.org](https://download.racket-lang.org/), version 8.0 or later; developed on 9.3). Then:
+Install Racket: the full distribution from [download.racket-lang.org](https://download.racket-lang.org/), not "Minimal Racket". Iago was written and tested with version 9.3. Then:
 
 ```sh
 racket main.rkt
@@ -15,7 +15,7 @@ racket main.rkt
 Nothing else needs installing: the game uses only libraries that come with Racket.
 
 - **Windows:** if `racket` is not on your `PATH`, run `"C:\Program Files\Racket\Racket.exe" main.rkt`, or open `main.rkt` in DrRacket and press Run.
-- **Linux:** the window needs a desktop session with GTK 3. A distribution's own package may be split up; on Debian and Ubuntu, `sudo apt install racket` brings in the GUI libraries. "Minimal Racket" is not enough.
+- **Linux:** the window needs a desktop session with GTK 3. If you install Racket from your distribution's packages rather than from the download page, make sure the GUI libraries come with it.
 
 ## Playing
 
@@ -37,13 +37,13 @@ The timings are constants in the source:
 
 | Constant | File | Default | Meaning |
 | --- | --- | --- | --- |
-| `THINK-MS` | `main.rkt` | 1000 | Search time per computer move, in milliseconds. Raise it for a stronger, slower opponent. |
+| `THINK-MS` | `computer.rkt` | 1000 | Search time per computer move, in milliseconds. Raise it for a stronger, slower opponent. |
 | `MOVE-DELAY-MS` | `game.rkt` | 800 | Pause before each computer move, so you can follow the game. |
 | `PASS-DELAY-MS` | `game.rkt` | 2000 | How long a forced-pass notice stays on screen. |
 
 ## A standalone program
 
-To make a program that runs without Racket installed:
+To make a program that runs without Racket installed (tried on macOS so far):
 
 ```sh
 raco exe --gui -o Iago main.rkt
@@ -60,7 +60,8 @@ The `dist` folder can then be copied to another machine with the same operating 
 | `search.rkt` | The computer player. |
 | `game.rkt` | The turn flow: whose move it is, forced passes, the end of the game, who plays each side. It has no window and is told the time, so it can be tested directly. |
 | `view.rkt` | Painting and hit-testing. The whole window, buttons included, is drawn onto one drawing context, so it looks the same on every system. |
-| `main.rkt` | The window: one canvas, a timer, and a thread for the search so the window stays responsive while the computer thinks. |
+| `computer.rkt` | The computer's turn: starting a search away from the window's thread and playing its move when it comes back, unless the game has moved on meanwhile. |
+| `main.rkt` | The window: one canvas and a timer. |
 
 Run the tests with:
 
@@ -72,5 +73,5 @@ raco test .
 
 - Purple instead of red.
 - The window stays responsive while the computer thinks, and it can be resized.
-- The computer is stronger at the same time budget, because compiled Racket searches several plies deeper than Red does.
+- The computer is stronger at the same time budget, because compiled Racket code gets through more positions in a second than Red's interpreter does. From the opening position it finishes a 13-ply search in one second on the Mac it was written on.
 - A game that ends on a full board is scored the same way as one that ends because neither side can move. The Red search scores a full board lower, so it can prefer a narrow win that ends early to a wider win that fills the board.

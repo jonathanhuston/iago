@@ -42,6 +42,9 @@ codebase runs on macOS, Windows and Linux. The game is called Iago.
   version. Time limit is a parameter of `choose-move`.
 - `game.rkt`: turn flow without any GUI: current player, player kinds, status
   text, pass notice, game over. Testable headlessly.
+- `computer.rkt`: the computer's turn. Starts a search off the caller's thread
+  and plays its move when it comes back, unless the game has moved on. How work
+  is run elsewhere and brought back is passed in, so it tests without a window.
 - `main.rkt`: the window. Painting is a function of a drawing context and the
   game state, so it can also render to a bitmap for checking. The search runs
   in a background thread and hands its move back to the GUI thread; a move from

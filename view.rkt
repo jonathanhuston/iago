@@ -9,7 +9,7 @@
          "rules.rkt"
          "game.rkt")
 
-(provide DESIGN-W DESIGN-H paint hit-test render-bitmap)
+(provide DESIGN-W DESIGN-H fit-scale paint hit-test render-bitmap)
 
 ;; ---- colours ----
 
@@ -45,6 +45,7 @@
 (define BUTTON-W 148)
 (define BUTTON-H 36)
 (define BUTTON-PITCH (+ BUTTON-W 10))
+(define BUTTON-PADDING 16)                      ; kept clear around a button's label, in all
 
 (define DESIGN-W (+ LEFT BOARD LEFT))           ; 654
 (define DESIGN-H (+ BUTTON-Y BUTTON-H 12))      ; 766
@@ -55,6 +56,11 @@
 (define STATUS-FONT (bold-font 22))
 (define COUNTS-FONT (bold-font 17))
 (define BUTTON-FONT (bold-font 15))
+
+
+;; Largest scale, at most 1, at which the design fits a w by h area.
+(define (fit-scale w h)
+  (min 1 (/ w DESIGN-W) (/ h DESIGN-H)))
 
 
 ;; How the design area sits in a w by h area: scale, and offset of its corner.
@@ -101,9 +107,20 @@
   (send dc set-pen NO-PEN)
   (send dc set-brush (make-brush #:color color)))
 
-;; Text centred top to bottom in a strip at y, h high. `align` places it
-;; against x: 'left starts there, 'right ends there, 'center straddles it.
-(define (draw-label dc text font color x y h align)
+;; `font`, or the largest smaller version of it in which text is no wider
+;; than max-w. System fonts differ in width, so no label is trusted to fit.
+(define (fit-font dc text font max-w)
+  (define-values (tw _th _descent _extra) (send dc get-text-extent text font #t))
+  (define pixels (send font get-point-size))
+  (if (or (<= tw max-w) (<= pixels 6))
+      font
+      (fit-font dc text (bold-font (sub1 pixels)) max-w)))
+
+;; Text centred top to bottom in a strip at y, h high, and no wider than
+;; max-w. `align` places it against x: 'left starts there, 'right ends there,
+;; 'center straddles it.
+(define (draw-label dc text wanted-font color x y h max-w align)
+  (define font (fit-font dc text wanted-font max-w))
   (send dc set-font font)
   (send dc set-text-foreground color)
   (define-values (tw th _descent _extra) (send dc get-text-extent text font #t))
@@ -128,6 +145,7 @@
 (define (paint dc g w h [hover #f])
   (when (and (positive? w) (positive? h))
     (define saved (send dc get-transformation))
+    (define saved-smoothing (send dc get-smoothing))
     (send dc set-smoothing 'smoothed)
     (fill-with dc BG-COLOR)
     (send dc draw-rectangle 0 0 w h)
@@ -138,11 +156,12 @@
 
     (define middle (+ LEFT (/ BOARD 2)))
     (draw-label dc (game-status-text g) STATUS-FONT (player-color (game-status-who g))
-                middle STATUS-Y STATUS-H 'center)
+                middle STATUS-Y STATUS-H BOARD 'center)
+    (define count-w (/ (- BOARD COUNTS-SPACE) 2))
     (draw-label dc (format "White: ~a" (game-count g WHITE)) COUNTS-FONT WHITE-COLOR
-                (- middle (/ COUNTS-SPACE 2)) COUNTS-Y COUNTS-H 'right)
+                (- middle (/ COUNTS-SPACE 2)) COUNTS-Y COUNTS-H count-w 'right)
     (draw-label dc (format "Purple: ~a" (game-count g PURPLE)) COUNTS-FONT PURPLE-COLOR
-                (+ middle (/ COUNTS-SPACE 2)) COUNTS-Y COUNTS-H 'left)
+                (+ middle (/ COUNTS-SPACE 2)) COUNTS-Y COUNTS-H count-w 'left)
 
     (define board (game-board g))
     (for* ([row (in-range 8)] [col (in-range 8)])
@@ -162,9 +181,10 @@
       (fill-with dc (if (eqv? index hover) BUTTON-HOVER-COLOR BUTTON-COLOR))
       (send dc draw-rectangle x BUTTON-Y BUTTON-W BUTTON-H)
       (draw-label dc label BUTTON-FONT TEXT-COLOR
-                  (+ x (/ BUTTON-W 2)) BUTTON-Y BUTTON-H 'center))
+                  (+ x (/ BUTTON-W 2)) BUTTON-Y BUTTON-H (- BUTTON-W BUTTON-PADDING) 'center))
 
-    (send dc set-transformation saved)))
+    (send dc set-transformation saved)
+    (send dc set-smoothing saved-smoothing)))
 
 
 ;; The window's contents as a bitmap, for tests and for looking at the result.
@@ -225,7 +245,39 @@
 
   (test-case "an area with no size hits nothing and paints nothing"
     (check-false (hit-test 0 0 0 0))
-    (check-not-exn (λ () (render-bitmap (make-game 0) 1 1))))
+    (define bitmap (make-bitmap 100 100))
+    (define dc (new bitmap-dc% [bitmap bitmap]))
+    (check-not-exn (λ () (paint dc (make-game 0) 0 0)))
+    (define argb (make-bytes 4 255))
+    (send bitmap get-argb-pixels 1 1 1 1 argb)
+    (check-equal? (bytes-ref argb 0) 0 "still transparent")
+    ;; and the drawing context still works afterwards
+    (paint dc (make-game 0) 100 100)
+    (send bitmap get-argb-pixels 1 1 1 1 argb)
+    (check-equal? argb (bytes 255 0 0 0) "black background"))
+
+  (test-case "fit-scale is the largest scale, up to 1, at which the design fits"
+    (check-equal? (fit-scale 2000 2000) 1)
+    (check-equal? (fit-scale DESIGN-W DESIGN-H) 1)
+    (check-equal? (fit-scale DESIGN-W 383) 1/2)
+    (check-equal? (fit-scale 327 2000) 1/2))
+
+  (test-case "a label too wide for its place gets a smaller font"
+    (define dc (new bitmap-dc% [bitmap (make-bitmap 10 10)]))
+    (define (width text font)
+      (let-values ([(w h descent extra) (send dc get-text-extent text font #t)]) w))
+    (check-eq? (fit-font dc "Quit" BUTTON-FONT 132) BUTTON-FONT)
+    (define long "Purple: Computer, and then some more words")
+    (check-true (> (width long BUTTON-FONT) 132))
+    (check-true (<= (width long (fit-font dc long BUTTON-FONT 132)) 132)))
+
+  (test-case "painting leaves the drawing context as it found it"
+    (define dc (new bitmap-dc% [bitmap (make-bitmap 100 100)]))
+    (send dc set-smoothing 'unsmoothed)
+    (send dc set-scale 2 2)
+    (paint dc (make-game 0) 100 100)
+    (check-equal? (send dc get-smoothing) 'unsmoothed)
+    (let-values ([(sx sy) (send dc get-scale)]) (check-equal? (list sx sy) '(2 2))))
 
   ;; --- rendering ---
 

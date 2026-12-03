@@ -216,4 +216,73 @@
            (check-equal? (- (exhaustive after (opponent player) #f)) expected)
            1]
           [else 0])))
-    (check-true (>= checked 20) (format "only ~a positions checked" checked))))
+    (check-true (>= checked 20) (format "only ~a positions checked" checked)))
+
+  ;; --- the evaluation, which the exact endgame test never reaches ---
+
+  (test-case "a corner is taken when it is on offer"
+    ;; White can take the corner or play one of the four opening moves
+    (for ([corner (in-list '(0 7 56 63))]
+          [purple (in-list '(1 6 57 62))]
+          [white (in-list '(2 5 58 61))])
+      (define b (make-initial-board))
+      (vector-set! b purple PURPLE)
+      (vector-set! b white WHITE)
+      (define-values (move score depth) (search b WHITE 60000 #:max-depth 1 #:shuffle? #f))
+      (check-equal? move corner)))
+
+  ;; depth-limited minimax without pruning, judging leaves by `weights`
+  (define (plain board player depth empties weights passed?)
+    (define other (opponent player))
+    (define (final) (* WIN-SCALE (- (count-stones board player) (count-stones board other))))
+    (define moves (valid-moves board player))
+    (cond
+      [(zero? empties) (final)]
+      [(zero? depth) (evaluate board player weights)]
+      [(pair? moves)
+       (for/fold ([best -1000000]) ([pos (in-list moves)])
+         (define flips (flips-for board player pos))
+         (place! board player pos flips)
+         (define score (- (plain board other (sub1 depth) (sub1 empties) weights #f)))
+         (unplace! board player pos flips)
+         (max best score))]
+      [passed? (final)]
+      [else (- (plain board other depth empties weights #t))]))
+
+  ;; `search` to a fixed depth must agree with `plain` on random positions
+  (define (check-against-plain empties depth weights)
+    (define checked
+      (for/sum ([_ (in-range 40)])
+        (define position (random-late-position empties))
+        (cond
+          [position
+           (define board (car position))
+           (define player (cdr position))
+           (define-values (move score reached)
+             (search board player 60000 #:max-depth depth #:shuffle? #f))
+           (check-equal? reached depth)
+           (check-equal? score (plain (vector-copy board) player depth empties weights #f))
+           1]
+          [else 0])))
+    (check-true (>= checked 20) (format "only ~a positions checked" checked)))
+
+  (test-case "in the middle game, positions are judged by the square weights"
+    (random-seed 1)
+    (check-against-plain 30 3 WEIGHTS)
+    (check-against-plain 13 2 WEIGHTS))
+
+  (test-case "from twelve empty squares down, positions are judged by stone count"
+    (random-seed 2)
+    (check-against-plain 12 2 ONES)
+    (check-against-plain 9 3 ONES))
+
+  (test-case "the weights favour corners and shun the squares beside them"
+    (check-equal? (for/list ([pos (in-list '(0 7 56 63))]) (vector-ref WEIGHTS pos))
+                  '(100 100 100 100))
+    (check-equal? (for/list ([pos (in-list '(9 14 49 54))]) (vector-ref WEIGHTS pos))
+                  '(-50 -50 -50 -50))
+    (check-equal? (evaluate (make-initial-board) WHITE WEIGHTS) 0)
+    (define b (make-initial-board))
+    (vector-set! b 0 WHITE)
+    (check-equal? (evaluate b WHITE WEIGHTS) 100)
+    (check-equal? (evaluate b PURPLE WEIGHTS) -100)))

@@ -10,15 +10,13 @@
 
 (require racket/class
          racket/gui/base
-         racket/vector
          "rules.rkt"
-         "search.rkt"
+         "computer.rkt"
          "game.rkt"
          "view.rkt")
 
 (provide open-iago)
 
-(define THINK-MS 1000)          ; search budget per computer move
 (define TICK-MS 100)            ; how often the game checks its clock
 
 (define (now) (current-inexact-milliseconds))
@@ -29,10 +27,21 @@
     (init-field game            ; the game on display
                 quit)           ; called when Quit is clicked
     (inherit get-client-size get-dc refresh)
-    (super-new [style '(no-autoclear)])
+    (super-new)
 
     (define hover #f)           ; index of the button under the mouse
-    (define searcher #f)        ; the thread choosing the computer's move
+
+    ;; The computer's search runs in a thread of its own and comes back to
+    ;; the window's thread to play its move.
+    (define eventspace (current-eventspace))
+    (define computer
+      (make-computer
+       #:spawn (λ (work)
+                 (define worker (thread work))
+                 (λ () (kill-thread worker)))
+       #:post (λ (callback)
+                (parameterize ([current-eventspace eventspace])
+                  (queue-callback callback)))))
 
     (define/public (get-game) game)
 
@@ -73,42 +82,21 @@
     ;; computer thinking when its turn has come.
     (define/public (tick)
       (when (game-tick! game (now)) (refresh))
-      (when (and (not searcher) (game-computer-due? game (now)))
-        (start-search)))
-
-    (define (start-search)
-      (define epoch (game-epoch game))
-      (define board (vector-copy (game-board game)))
-      (define player (game-player game))
-      (define eventspace (current-eventspace))
-      (set! searcher
-            (thread
-             (λ ()
-               (define move (choose-move board player THINK-MS))
-               ;; back to the window's own thread to play the move
-               (parameterize ([current-eventspace eventspace])
-                 (queue-callback (λ () (finish-search epoch move))))))))
-
-    ;; The game may have moved on while the search ran (a new game, a side
-    ;; switched to human); the epoch tells, and such a move is dropped.
-    (define (finish-search epoch move)
-      (when (= epoch (game-epoch game))
-        (set! searcher #f)
-        (when move (game-play! game move (now)))
-        (refresh)))
+      (computer-tick! computer game (λ () (refresh))))
 
     (define/public (stop-search)
-      (when searcher
-        (kill-thread searcher)
-        (set! searcher #f)))))
+      (computer-stop! computer))))
 
 
-;; Largest scale, at most 1, at which the window fits the screen with room
-;; left for title bar, menu bar and task bar.
+;; Scale at which the window opens: full size, or as large as fits the screen.
+;; On macOS and Windows the screen size already leaves out the menu bar, Dock
+;; and task bar, so only the window's own title bar needs room; elsewhere it
+;; is the whole monitor, panels included.
 (define (initial-scale)
   (define-values (screen-w screen-h) (get-display-size))
+  (define spare-h (if (eq? 'unix (system-type)) 140 60))
   (if (and screen-w screen-h)
-      (min 1 (/ (- screen-w 40) DESIGN-W) (/ (- screen-h 140) DESIGN-H))
+      (fit-scale (- screen-w 40) (- screen-h spare-h))
       1))
 
 
