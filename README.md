@@ -4,6 +4,8 @@ Reversi variant in [Racket](https://racket-lang.org/), with a dark interface and
 
 Iago is a port of [othello.red](https://github.com/jonathanhuston/othello), the same game written in Red.
 
+<img src="screenshot.png" alt="Iago in the middle of a game: white and purple stones on a dark board" width="480">
+
 ## Running
 
 Install Racket: the full distribution from [download.racket-lang.org](https://download.racket-lang.org/), not "Minimal Racket". Iago was written and tested with version 9.3. Then:
