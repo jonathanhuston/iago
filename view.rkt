@@ -132,6 +132,39 @@
         (+ y (/ (- h th) 2))
         #t))
 
+;; A stone's colours from where the light falls on it out to its far rim.
+(define WHITE-SHADES
+  (list (make-color 255 255 255) WHITE-COLOR (make-color 150 150 160)))
+(define PURPLE-SHADES
+  (list (make-color 214 194 255) PURPLE-COLOR (make-color 84 56 160)))
+
+(define SHADOW-DARK (make-color 0 0 0 0.6))
+(define SHADOW-CLEAR (make-color 0 0 0 0))
+
+(define (fill-circle dc cx cy r gradient)
+  (send dc set-pen NO-PEN)
+  (send dc set-brush (new brush% [gradient gradient]))
+  (send dc draw-ellipse (- cx r) (- cy r) (* 2 r) (* 2 r)))
+
+;; A stone centred on (cx, cy), lit from the upper left: a soft shadow on the
+;; square below it, then the stone itself, shaded from the lit spot outward.
+(define (draw-stone dc cell cx cy)
+  (define r STONE-RADIUS)
+  (define shades (if (eqv? cell WHITE) WHITE-SHADES PURPLE-SHADES))
+  (let ([sx (+ cx 1)] [sy (+ cy 4)])
+    (fill-circle dc sx sy (+ r 4)
+                 (new radial-gradient%
+                      [x0 sx] [y0 sy] [r0 (- r 6)]
+                      [x1 sx] [y1 sy] [r1 (+ r 4)]
+                      [stops (list (list 0 SHADOW-DARK) (list 1 SHADOW-CLEAR))])))
+  (fill-circle dc cx cy r
+               (new radial-gradient%
+                    [x0 (- cx 11)] [y0 (- cy 12)] [r0 2]
+                    [x1 cx] [y1 cy] [r1 r]
+                    [stops (list (list 0 (car shades))
+                                 (list 0.35 (cadr shades))
+                                 (list 1 (caddr shades)))])))
+
 (define (button-labels g)
   (define (kind who) (if (eq? 'computer (game-kind g who)) "Computer" "Human"))
   (list (string-append "White: " (kind WHITE))
@@ -171,10 +204,7 @@
       (send dc draw-rectangle x y SQUARE SQUARE)
       (define cell (vector-ref board (+ (* 8 row) col)))
       (unless (eqv? cell EMPTY)
-        (fill-with dc (player-color cell))
-        (send dc draw-ellipse
-              (+ x (- (/ SQUARE 2) STONE-RADIUS)) (+ y (- (/ SQUARE 2) STONE-RADIUS))
-              (* 2 STONE-RADIUS) (* 2 STONE-RADIUS))))
+        (draw-stone dc cell (+ x (/ SQUARE 2)) (+ y (/ SQUARE 2)))))
 
     (for ([label (in-list (button-labels g))] [index (in-naturals)])
       (define x (+ LEFT (* index BUTTON-PITCH)))
@@ -288,16 +318,58 @@
 
   (define (rgb color) (list (send color red) (send color green) (send color blue)))
 
+  ;; Stones are shaded, so their pixels are judged by kind rather than by
+  ;; exact colour.
+  (define (brightness p) (apply + p))
+  (define (purple? p)
+    (let ([r (car p)] [g (cadr p)] [b (caddr p)])
+      (and (> b r) (> r g) (>= b 180) (>= (- b g) 60))))
+  (define (white? p)
+    (and (>= (apply min p) 190) (<= (- (apply max p) (apply min p)) 24)))
+
   (test-case "a new game is painted with the four opening stones"
     (define bitmap (render-bitmap (make-game 0) DESIGN-W DESIGN-H))
     (define (at pos) (let-values ([(x y) (square-centre pos)]) (pixel bitmap x y)))
-    (check-equal? (at 27) (rgb PURPLE-COLOR))
-    (check-equal? (at 36) (rgb PURPLE-COLOR))
-    (check-equal? (at 28) (rgb WHITE-COLOR))
-    (check-equal? (at 35) (rgb WHITE-COLOR))
+    (check-pred purple? (at 27))
+    (check-pred purple? (at 36))
+    (check-pred white? (at 28))
+    (check-pred white? (at 35))
     (check-equal? (at 0) (rgb SQUARE-COLOR))
     (check-equal? (pixel bitmap 2 2) '(0 0 0))
     (check-equal? (pixel bitmap 93 124) '(0 0 0) "the gaps show the background"))
+
+  ;; pixel of bitmap at an offset from the centre of square pos, with the
+  ;; design drawn at `scale` and shifted right by `left`
+  (define (near bitmap pos dx dy [scale 1] [left 0])
+    (define-values (x y) (square-centre pos))
+    (pixel bitmap
+           (+ left (inexact->exact (round (* scale (+ x dx)))))
+           (inexact->exact (round (* scale (+ y dy))))))
+
+  (test-case "stones look lit from the upper left"
+    (define bitmap (render-bitmap (make-game 0) DESIGN-W DESIGN-H))
+    (for ([pos (in-list '(27 28 35 36))])
+      (define lit (near bitmap pos -14 -14))
+      (define shaded (near bitmap pos 16 16))
+      (check-true (>= (- (brightness lit) (brightness shaded)) 60)
+                  (format "square ~a: ~a against ~a" pos lit shaded))
+      ;; darker still towards the rim on the far side
+      (check-true (< (brightness (near bitmap pos 20 20)) (brightness shaded)))))
+
+  (test-case "a stone casts a soft shadow below itself and none above"
+    (define bitmap (render-bitmap (make-game 0) DESIGN-W DESIGN-H))
+    (for ([pos (in-list '(27 28))])
+      (check-true (< (brightness (near bitmap pos 0 33)) (brightness (rgb SQUARE-COLOR)))
+                  "just below the stone")
+      (check-equal? (near bitmap pos 0 -35) (rgb SQUARE-COLOR) "just above the stone")
+      (check-equal? (near bitmap pos -35 0) (rgb SQUARE-COLOR) "to its left")))
+
+  (test-case "a stone stays inside its square"
+    ;; every pixel in the gaps around an occupied square is still background
+    (define bitmap (render-bitmap (make-game 0) DESIGN-W DESIGN-H))
+    (for* ([pos (in-list '(27 28 35 36))] [offset (in-range -38 39)])
+      (check-equal? (near bitmap pos offset 39) '(0 0 0))
+      (check-equal? (near bitmap pos 39 offset) '(0 0 0))))
 
   (test-case "buttons are painted, and the hovered one is lighter"
     (define g (make-game 0))
@@ -312,8 +384,21 @@
   (test-case "painting scales and centres with the area"
     (define g (make-game 0))
     (define small (render-bitmap g 327 383))
-    (check-equal? (pixel small 144 179) (rgb PURPLE-COLOR))
-    (check-equal? (pixel small 183 179) (rgb WHITE-COLOR))
+    (check-pred purple? (pixel small 144 179))
+    (check-pred white? (pixel small 183 179))
     (define wide (render-bitmap g 1308 DESIGN-H))
-    (check-equal? (pixel wide (+ 327 288) 358) (rgb PURPLE-COLOR))
-    (check-equal? (pixel wide 288 358) '(0 0 0))))
+    (check-pred purple? (pixel wide (+ 327 288) 358))
+    (check-equal? (pixel wide 288 358) '(0 0 0)))
+
+  (test-case "the shading follows the stones when the layout is scaled or shifted"
+    (define g (make-game 0))
+    (define small (render-bitmap g 327 383))
+    (define wide (render-bitmap g 1308 DESIGN-H))
+    (for ([pos (in-list '(27 28))])
+      (check-true (>= (- (brightness (near small pos -14 -14 1/2))
+                         (brightness (near small pos 16 16 1/2)))
+                      60))
+      (check-true (>= (- (brightness (near wide pos -14 -14 1 327))
+                         (brightness (near wide pos 16 16 1 327)))
+                      60))
+      (check-true (< (brightness (near wide pos 0 33 1 327)) (brightness (rgb SQUARE-COLOR)))))))

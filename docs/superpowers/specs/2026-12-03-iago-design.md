@@ -12,6 +12,8 @@ codebase runs on macOS, Windows and Linux. The game is called Iago.
 - The same game: human or computer on either side, switchable mid-game,
   forced-pass notices, New Game, Quit.
 - The same dark look on every system.
+- Stones that look three-dimensional (Jonathan's change on 2026-12-04): shaded
+  as if lit from the upper left, with a soft shadow on the square.
 - White against Purple (Jonathan's change: purple replaces red, chosen to look
   good on the dark background). White moves first.
 
