@@ -1,6 +1,6 @@
 #lang racket/base
 
-;; Iago: Othello with a computer opponent.
+;; Iago: a Reversi variant with a computer opponent.
 ;;
 ;;   racket main.rkt
 ;;

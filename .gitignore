@@ -1,5 +1,10 @@
 compiled/
 .DS_Store
 Icon?
-dist/
 .superpowers/
+
+# standalone builds (raco exe, raco distribute)
+dist/
+Iago.app/
+Iago.exe
+Iago

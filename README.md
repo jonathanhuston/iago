@@ -1,8 +1,6 @@
 # Iago
 
-Othello in [Racket](https://racket-lang.org/), with a dark interface and a computer opponent. It runs unchanged on macOS, Windows and Linux.
-
-Iago is a port of [othello.red](https://github.com/jonathanhuston/othello), the same game written in Red.
+Reversi variant in [Racket](https://racket-lang.org/), with a dark interface and a computer opponent. It runs unchanged on macOS, Windows and Linux.
 
 ## Running
 

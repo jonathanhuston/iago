@@ -1,6 +1,6 @@
 #lang racket/base
 
-;; The rules of Othello: the board, and which stones a move flips.
+;; The rules of the game: the board, and which stones a move flips.
 
 (provide WHITE PURPLE EMPTY
          make-initial-board opponent
