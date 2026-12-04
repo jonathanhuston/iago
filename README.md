@@ -2,6 +2,8 @@
 
 Reversi variant in [Racket](https://racket-lang.org/), with a dark interface and a computer opponent. It runs unchanged on macOS, Windows and Linux.
 
+Iago is a port of [othello.red](https://github.com/jonathanhuston/othello), the same game written in Red.
+
 ## Running
 
 Install Racket: the full distribution from [download.racket-lang.org](https://download.racket-lang.org/), not "Minimal Racket". Iago was written and tested with version 9.3. Then:
@@ -69,7 +71,7 @@ raco test .
 
 ## Differences from the Red version
 
-- Purple instead of red.
+- Purple instead of red, and the stones are shaded to look three-dimensional, lit from the upper left with a soft shadow, where the Red version draws flat circles.
 - The window stays responsive while the computer thinks, and it can be resized.
 - The computer is stronger at the same time budget, because compiled Racket code gets through more positions in a second than Red's interpreter does. From the opening position it finishes a 13-ply search in one second on the Mac it was written on.
 - A game that ends on a full board is scored the same way as one that ends because neither side can move. The Red search scores a full board lower, so it can prefer a narrow win that ends early to a wider win that fills the board.
