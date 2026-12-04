@@ -45,7 +45,7 @@ The timings are constants in the source:
 
 ## A standalone program
 
-To make a program that runs without Racket installed (tried on macOS so far):
+To make a program that runs without Racket installed (tried on macOS and Fedora 45 so far):
 
 ```sh
 raco exe --gui -o Iago main.rkt
